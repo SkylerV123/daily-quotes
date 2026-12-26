@@ -126,8 +126,8 @@ def wide(art, q, who, top=False, col=(250,250,248)):
     if z < 15.5: print('   words are small, pick a shorter quote:', q[:50])
     y = (18+z*.80 if n > 1 else 44) if top else 73-(n-1)*z*.48+z*.30
     return letter(im, L, who, y, z, 171, col)
-def square(art, q, who, col=(250,250,248)):
-    im = art.crop((int(90*S),0,int(252*S),H)); L, z = wrap(q, 21, 6, 104, 134); n = len(L)
+def square(art, q, who, col=(250,250,248), ribbed=False):
+    im = art.crop((int(90*S),0,int(252*S),H)); im = glass(im, 23) if ribbed else im; L, z = wrap(q, 21, 6, 104, 134); n = len(L)
     if col[0] > 50:
         a = np.asarray(im).astype(f)/255; X, Y = np.meshgrid(np.linspace(-1,1,a.shape[1]),np.linspace(-1,1,a.shape[0])); m = np.exp(-((X/.95)**4+(Y/.9)**4))
         im = Image.fromarray((a*(1-.42*m)[...,None]*255).astype('uint8'))
@@ -135,11 +135,23 @@ def square(art, q, who, col=(250,250,248)):
         im = Image.fromarray((255-(255-np.asarray(im).astype(f))*.35).astype('uint8'))
     return letter(im, L, who, 74-(n-1)*z*.48+z*.30, z, 81, col, 10, 16)
 
+# ---------- the glass: the same day behind ribbed glass. The widget lays it over the clear picture, one pane for each thing to do
+def glass(art, ribs=48):
+    a = np.asarray(art); h, w = a.shape[:2]; r = w/ribs; x = np.arange(w, dtype=np.float32); c = (np.floor(x/r)+.5)*r; u = (x-c)/(r/2)
+    s = np.abs(c+np.sign(u)*np.abs(u)**1.25*r/2*5.5); s = np.where(s > w-1, 2*(w-1)-s, s).astype(np.float32)
+    k = S/5; b = cv2.GaussianBlur(a,(0,0),sigmaX=3*k,sigmaY=11*k)
+    g = cv2.remap(b,np.tile(s,(h,1)),np.tile(np.arange(h,dtype=np.float32)[:,None],(1,w)),cv2.INTER_LINEAR,borderMode=cv2.BORDER_REFLECT).astype(np.float32)
+    g *= (1-.42*np.clip(u,0,1)**2.2-.10*np.clip(-u,0,1)**3)[None,:,None]
+    g += (255-g)*(np.exp(-((u+.62)/.13)**2)*.17)[None,:,None]*(.35+.65*g.mean(2,keepdims=True)/255)
+    return Image.fromarray(g.clip(0,255).astype('uint8'))
+
 # ---------- days
 def save(day, art, q, who, photo_id, top=False, col=(250,250,248), folder=None):
     folder = folder or HERE + '/days'
     wide(art,q,who,top,col).resize((1026,486),Image.LANCZOS).save(f'{folder}/{day}.webp',quality=86,method=6)
     square(art,q,who,col).resize((486,486),Image.LANCZOS).save(f'{folder}/{day}-square.webp',quality=86,method=6)
+    wide(glass(art),q,who,top,col).resize((1026,486),Image.LANCZOS).save(f'{folder}/{day}-glass.webp',quality=84,method=6)
+    square(art,q,who,col,True).resize((486,486),Image.LANCZOS).save(f'{folder}/{day}-square-glass.webp',quality=84,method=6)
     return dict(quote=q, who=who, photo=photo_id)
 def batch(path, really):
     B = json.load(open(path)); I = index(); used = {d['photo'] for d in I['days'].values()}
